@@ -1,0 +1,46 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "temporal-demo/**"
+
+jobs:
+  # ---- CI: test + build ----
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install temporalio
+
+      - name: Test import
+        run: python -c "from temporalio import workflow, activity; print('OK')"
+
+      - name: Build Docker image
+        run: docker build -t temporal-demo ./temporal-demo
+
+  # ---- CD: deploy to server ----
+  cd:
+    needs: ci
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy to server via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          script: |
+            cd ~/learning-journey/temporal-demo
+            git pull origin main
+            docker compose down
+            docker compose up -d --build
